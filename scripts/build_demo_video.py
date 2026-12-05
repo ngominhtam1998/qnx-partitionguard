@@ -59,7 +59,7 @@ BEATS = [
         "headline": "QNX-PartitionGuard: Deterministic Neutrino 8.0 Supervisor",
         "caption": "Real C99 APS scheduler, /dev/pguard resource manager & priority-inheritance guard.",
         "tts": (
-            "Meet QNX PartitionGuard: a deterministic, low-level C99 microkernel supervisor "
+            "Meet QNX Partition Guard: a deterministic, low-level C99 microkernel supervisor "
             "built specifically for QNX Neutrino eight point zero. "
             "In safety-critical automotive and robotics systems, a single rogue workload or "
             "unbounded priority inversion can starve mission-critical control loops."
@@ -72,8 +72,8 @@ BEATS = [
         "headline": "Four-Layer QNX Neutrino 8.0 Low-Level Stack",
         "caption": "pguard_core.c -> SchedCtl APS & Pulse Watchdog -> /dev/pguard -> pguard.secpol + mkifs.",
         "tts": (
-            "PartitionGuard combines four native QNX layers with zero external runtime bloat. "
-            "A zero-allocation C99 sliding-window core drives direct Sched Control Adaptive Partitioning calls, "
+            "Partition Guard combines four native QNX layers with zero external runtime bloat. "
+            "A zero-allocation C99 sliding-window core drives direct scheduler control Adaptive Partitioning calls, "
             "a POSIX resource manager at slash dev slash p-guard with binary dev-control commands, "
             "a least-privilege security policy, and bootable x86-64 and ARM64 image buildfiles."
         ),
@@ -129,7 +129,7 @@ BEATS = [
         "caption": "secpol_transition_type('pguard_run_t') revokes pathspace & aps_root permanently.",
         "tts": (
             "Security is enforced at the microkernel boundary. Immediately after attaching slash dev slash p-guard "
-            "and locking APS partitions, the daemon calls sec-pol transition type to enter its unprivileged runtime domain, "
+            "and locking APS partitions, the resource manager calls sec-pol transition type to enter its unprivileged runtime domain, "
             "permanently revoking pathspace and APS root abilities. "
             "One hundred twenty fuzz probes are rejected with E-PERM at zero safety jitter."
         ),
@@ -417,7 +417,7 @@ async def synth_all_tts():
     for b in BEATS:
         mp3_path = os.path.join(TMP_DIR, f"{b['id']}.mp3")
         wav_path = os.path.join(TMP_DIR, f"{b['id']}.wav")
-        comm = edge_tts.Communicate(b["tts"], VOICE, rate="+2%")
+        comm = edge_tts.Communicate(b["tts"], VOICE, rate="+18%")
         await comm.save(mp3_path)
         run_cmd([
             "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
@@ -426,7 +426,7 @@ async def synth_all_tts():
         b["wav"] = wav_path
         with wave.open(wav_path, "rb") as wf:
             b["dur"] = wf.getnframes() / float(wf.getframerate())
-        print(f"TTS {b['id']}: {b['dur']:.2f}s")
+        print(f"TTS {b['id']}: {b['dur']:.2f}s", flush=True)
 
 
 def run_asr_gate2():
@@ -483,14 +483,15 @@ def build_master_audio():
     bed[-fade_len:] *= np.linspace(1.0, 0.0, fade_len, dtype=np.float32)
 
     mixed = np.clip(voice + bed, -0.98, 0.98)
+    stereo = np.column_stack([mixed, mixed])
     raw_wav = os.path.join(TMP_DIR, "master_raw.wav")
     with wave.open(raw_wav, "wb") as wf:
-        wf.setnchannels(1)
+        wf.setnchannels(2)
         wf.setsampwidth(2)
         wf.setframerate(sr)
-        wf.writeframes((mixed * 32767.0).astype(np.int16).tobytes())
+        wf.writeframes((stereo * 32767.0).astype(np.int16).tobytes())
 
-    # 2-pass linear loudnorm to -14.0 LUFS, true peak <= -1.5 dBFS
+    # 2-pass linear loudnorm (stereo -> stereo) targeting -14.0 LUFS, true peak <= -1.5 dBFS
     p1 = subprocess.run(
         ["ffmpeg", "-hide_banner", "-i", raw_wav,
          "-af", "loudnorm=I=-14.0:TP=-1.5:LRA=7:print_format=json", "-f", "null", "-"],
@@ -512,7 +513,7 @@ def build_master_audio():
         "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
         "-i", raw_wav, "-af", af2, "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", norm_wav
     ])
-    print(f"Master audio ready: {total_dur:.2f}s (loudnorm pass1 input_i={st['input_i']})")
+    print(f"Master audio ready: {total_dur:.2f}s (loudnorm pass1 input_i={st['input_i']})", flush=True)
     return norm_wav, total_dur, beat_timings
 
 
@@ -540,16 +541,14 @@ def render_video_and_mux(norm_wav):
         frames = max(1, int(round(b["clip_dur"] * FPS)))
         exact_dur = frames / float(FPS)
 
-        # Smooth, subtle 1.00 -> 1.028 Ken Burns push on crisp 1080p still (bright from frame 0!)
-        # Note: zoompan with d=frames at 30fps keeps Frame 0 100% sharp & bright (zero black fade-in).
+        # Crisp 1080p 30fps with rock-steady bottom HUD bar + subtle animated progress scanline
         vf = (
-            f"scale=2048:-1:flags=lanczos,"
-            f"zoompan=z='1+0.024*(on/{frames})':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
-            f"d={frames}:s=1920x1080:fps={FPS},format=yuv420p"
+            f"format=yuv420p,"
+            f"drawbox=x=0:y={H - 106}:w='trunc(iw*t/{exact_dur:.4f})':h=3:color=#10B981@0.95:t=fill"
         )
         run_cmd([
             "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-            "-loop", "1", "-i", sp,
+            "-loop", "1", "-framerate", str(FPS), "-i", sp,
             "-vf", vf,
             "-t", f"{exact_dur:.4f}",
             "-c:v", "libx264", "-preset", "medium", "-crf", "18",
@@ -557,7 +556,7 @@ def render_video_and_mux(norm_wav):
             cp
         ])
         clip_paths.append(cp)
-        print(f"Rendered clip {idx+1}/{len(BEATS)}: {b['id']} ({exact_dur:.2f}s)")
+        print(f"Rendered clip {idx+1}/{len(BEATS)}: {b['id']} ({exact_dur:.2f}s)", flush=True)
 
     concat_txt = os.path.join(TMP_DIR, "concat.txt")
     with open(concat_txt, "w", encoding="utf-8") as f:
@@ -571,16 +570,25 @@ def render_video_and_mux(norm_wav):
         "-c", "copy", video_raw
     ])
 
+    # Measure exact concatenated video duration so audio trims cleanly to <= 0.02s A/V drift
+    vprobe = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0",
+         "-show_entries", "stream=duration", "-of", "default=nw=1:nk=1", video_raw],
+        stdout=subprocess.PIPE, text=True, check=True
+    )
+    v_exact = float(vprobe.stdout.strip())
+
     run_cmd([
         "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
         "-i", video_raw, "-i", norm_wav,
         "-map", "0:v:0", "-map", "1:a:0",
-        "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+        "-c:v", "copy",
+        "-af", f"apad,atrim=0:{v_exact:.4f},asetpts=PTS-STARTPTS",
+        "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
         "-movflags", "+faststart",
-        "-shortest",
         FINAL_MP4
     ])
-    print(f"\nFinal MP4 muxed: {FINAL_MP4}")
+    print(f"\nFinal MP4 muxed: {FINAL_MP4} (exact target={v_exact:.3f}s)", flush=True)
 
 
 def run_gate3_audit(beat_timings):
