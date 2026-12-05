@@ -1,0 +1,11 @@
+{
+  "name": "qnx-partitionguard",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Deterministic QNX Neutrino 8.0 Adaptive Partitioning Scheduler, /dev/pguard Resource Manager & Priority-Inheritance Starvation Supervisor",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test tests/verify.mjs"
+  }
+}

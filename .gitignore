@@ -1,0 +1,15 @@
+build/
+*.exe
+*.obj
+*.o
+*.pdb
+*.ilk
+*.wav
+*.mp3
+frames_*/
+video_raw.mp4
+media/qnx_partitionguard_demo_1080p.mp4
+media/frame0_real_encoded.jpg
+media/contact_sheet.jpg
+.DS_Store
+Thumbs.db

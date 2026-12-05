@@ -1,0 +1,59 @@
+# QNX-PartitionGuard — QNX Neutrino 8.0 x86_64 Bootable IFS Buildfile
+# Copyright (c) 2026 Ngo Minh Tam — MIT License
+# Build with: mkifs -v qnx-c/ifs/pguard_x86_64.build build/pguard_x86_64.ifs
+
+[virtual=x86_64,bios +compress] boot = {
+    startup-x86 -v
+    PATH=/proc/boot:/bin:/usr/bin LD_LIBRARY_PATH=/proc/boot:/lib:/usr/lib procnto-smp-instr -v -mr
+}
+
+[+script] startup-script = {
+    display_msg "QNX-PartitionGuard: Neutrino 8.0 x86_64 Microkernel Boot"
+
+    # Push compiled least-privilege security policy before spawning services
+    secpolpush /etc/system/secpol.bin
+
+    # Configure Adaptive Partitioning Scheduler (20ms window, 100% conserved budgets)
+    aps modify -w 20
+    aps create -b 45 -B 2 safety_ctrl
+    aps create -b 25 perception
+    aps create -b 15 telemetry_io
+    aps create -b 15 rogue_infotain
+
+    # Start console & pipe drivers
+    devc-ser8250 -e -b115200 &
+    waitfor /dev/ser1 4
+    reopen /dev/ser1
+
+    # Start /dev/pguard Resource Manager in startup type pguard_init_t
+    # (auto-transitions to pguard_run_t after resmgr_attach + APS security lock)
+    on -T pguard_init_t -X aps=telemetry_io /proc/boot/pguard_resmgr &
+    waitfor /dev/pguard 5
+
+    # Launch deterministic kernel instrumentation logger
+    tracelogger -n1 -M -c -f /dev/shmem/pguard_trace.kev &
+
+    display_msg "QNX-PartitionGuard: /dev/pguard active (secpol=pguard_run_t)"
+    [+session] ksh &
+}
+
+# Kernel APS scheduler module
+[module=aps]
+
+[type=link] /bin/sh=/proc/boot/ksh
+[type=link] /dev/console=/dev/ser1
+
+libc.so
+libsecpol.so
+
+[data=c]
+/etc/system/secpol.bin = build/secpol.bin
+/proc/boot/pguard_resmgr = build/qnx-x86_64/pguard_resmgr
+
+aps
+devc-ser8250
+ksh
+on
+pidin
+secpolpush
+tracelogger

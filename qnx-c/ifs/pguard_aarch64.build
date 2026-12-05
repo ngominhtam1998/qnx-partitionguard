@@ -1,0 +1,58 @@
+# QNX-PartitionGuard — QNX Neutrino 8.0 aarch64le Bootable IFS Buildfile
+# Copyright (c) 2026 Ngo Minh Tam — MIT License
+# Build with: mkifs -v qnx-c/ifs/pguard_aarch64.build build/pguard_aarch64.ifs
+
+[virtual=aarch64le,raw +compress] boot = {
+    startup-bcm2711-rpi4 -v
+    PATH=/proc/boot:/bin:/usr/bin LD_LIBRARY_PATH=/proc/boot:/lib:/usr/lib procnto-smp-instr -v -mr
+}
+
+[+script] startup-script = {
+    display_msg "QNX-PartitionGuard: Neutrino 8.0 aarch64le Microkernel Boot"
+
+    # Push least-privilege QNX security policy into procnto
+    secpolpush /etc/system/secpol.bin
+
+    # Configure Adaptive Partitioning Scheduler (20ms window, 100% conserved budgets)
+    aps modify -w 20
+    aps create -b 45 -B 2 safety_ctrl
+    aps create -b 25 perception
+    aps create -b 15 telemetry_io
+    aps create -b 15 rogue_infotain
+
+    # Start ARM PL011 UART console
+    devc-serpl011 -e -b115200 0xfe201000^0,153 &
+    waitfor /dev/ser1 4
+    reopen /dev/ser1
+
+    # Spawn /dev/pguard Resource Manager with post-attach secpol_transition_type() drop
+    on -T pguard_init_t -X aps=telemetry_io /proc/boot/pguard_resmgr &
+    waitfor /dev/pguard 5
+
+    # Launch QNX kernel trace instrumentation ring
+    tracelogger -n1 -M -c -f /dev/shmem/pguard_trace.kev &
+
+    display_msg "QNX-PartitionGuard: /dev/pguard online (aarch64le, secpol=pguard_run_t)"
+    [+session] ksh &
+}
+
+# Kernel APS scheduler module
+[module=aps]
+
+[type=link] /bin/sh=/proc/boot/ksh
+[type=link] /dev/console=/dev/ser1
+
+libc.so
+libsecpol.so
+
+[data=c]
+/etc/system/secpol.bin = build/secpol.bin
+/proc/boot/pguard_resmgr = build/qnx-aarch64/pguard_resmgr
+
+aps
+devc-serpl011
+ksh
+on
+pidin
+secpolpush
+tracelogger

@@ -1,0 +1,67 @@
+# QNX-PartitionGuard — QNX Neutrino 8.0 Least-Privilege Security Policy
+# Copyright (c) 2026 Ngo Minh Tam — MIT License
+# Compile with: secpolcompile -o secpol.bin qnx-c/policy/pguard.secpol
+#
+# Enforces two-stage privilege separation for /dev/pguard:
+#   Stage 1 (pguard_init_t): Startup-only abilities to attach /dev/pguard in
+#            procnto pathspace and lock QNX APS partitions via SchedCtl().
+#   Stage 2 (pguard_run_t):  Entered immediately via secpol_transition_type()
+#            BEFORE dispatch_block(). Permanently revokes pathspace & aps_root.
+
+# ---------------------------------------------------------------------------
+# Type Declarations
+# ---------------------------------------------------------------------------
+type pguard_init_t;
+type pguard_run_t;
+type pguard_client_safety_t;
+type pguard_client_telemetry_t;
+type pguard_untrusted_t;
+
+# ---------------------------------------------------------------------------
+# Stage 1: Startup Type (pguard_init_t) — Bounded Setup, Zero Wildcard Root
+# ---------------------------------------------------------------------------
+allow pguard_init_t self:ability {
+    pathspace
+    aps_root
+    channel_create
+    priority:1-56
+    nonroot
+};
+
+# Permit attaching /dev/pguard into QNX pathname space during initialization
+allow_attach pguard_init_t /dev/pguard;
+
+# Permit one-way privilege drop into pguard_run_t via secpol_transition_type()
+allow pguard_init_t pguard_run_t:process transition;
+
+# ---------------------------------------------------------------------------
+# Stage 2: Runtime Type (pguard_run_t) — Strictly Dropped Least-Privilege
+#   REVOKED: pathspace, aps_root, mem_phys, interrupt, io, setuid, fork
+# ---------------------------------------------------------------------------
+allow pguard_run_t self:ability {
+    channel_create
+    priority:1-56
+    nonroot
+};
+
+# Allow runtime /dev/pguard server to accept typed zero-copy shm_open_handle()
+allow pguard_run_t pguard_client_safety_t:shmem { read write };
+allow pguard_run_t pguard_client_telemetry_t:shmem { read };
+
+# ---------------------------------------------------------------------------
+# Client Access Matrix for /dev/pguard Resource Manager
+# ---------------------------------------------------------------------------
+# Safety controller: full read/write/devctl telemetry & critical arming
+allow pguard_client_safety_t pguard_run_t:channel connect;
+allow pguard_client_safety_t /dev/pguard:file { read write ioctl };
+
+# Telemetry daemon: read-only telemetry inspection
+allow pguard_client_telemetry_t pguard_run_t:channel connect;
+allow pguard_client_telemetry_t /dev/pguard:file { read ioctl };
+
+# Untrusted infotainment partition: ZERO connect/write/aps_root rights
+# Any capability probe (pathspace, aps_root, mem_phys) fails closed with EPERM.
+allow pguard_untrusted_t self:ability {
+    priority:1-16
+    nonroot
+};

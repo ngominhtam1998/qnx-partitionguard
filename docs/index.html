@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QNX-PartitionGuard — Neutrino 8.0 APS &amp; /dev/pguard Microkernel Workbench</title>
+  <meta name="description" content="Deterministic QNX Neutrino 8.0 Adaptive Partitioning Scheduler (APS), /dev/pguard POSIX Resource Manager, Priority-Inheritance Starvation Supervisor &amp; Least-Privilege secpol Lab." />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+          <path d="M2 12H6L9 5L13 19L16 12H22" stroke="#F59E0B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="9" cy="5" r="2" fill="#10B981" />
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">QNX-PartitionGuard</div>
+        <div class="brand-sub mono">NEUTRINO 8.0 · APS SLIDING-WINDOW · /dev/pguard · secpol</div>
+      </div>
+    </div>
+
+    <div class="status-strip">
+      <div id="pillSecpol" class="pill ok"><span class="pill-dot"></span><span>SECPOL: pguard_run_t</span></div>
+      <div id="pillWdog" class="pill ok"><span class="pill-dot"></span><span>WDOG: NOMINAL</span></div>
+      <div id="pillSum" class="pill ok"><span class="pill-dot"></span><span>APS SUM: 100%</span></div>
+      <div id="pillClock" class="pill"><span id="clockReadout">t = 24,000 us</span></div>
+    </div>
+
+    <div class="header-actions">
+      <button id="btnExportJson" class="btn btn-primary" type="button">Export Audit JSON</button>
+      <a class="btn" href="https://github.com/ngominhtam1998/qnx-partitionguard" target="_blank" rel="noopener noreferrer">GitHub Source</a>
+    </div>
+  </header>
+
+  <nav class="scenario-rail" aria-label="QNX 8.0 Low-Level Scenarios">
+    <div id="scenarioTabs" class="scenario-tabs"></div>
+    <button id="btnFaultToggle" class="btn btn-fault-off" type="button" aria-pressed="false">
+      GUARD ACTIVE · Inject Fault
+    </button>
+  </nav>
+
+  <main class="workbench">
+    <section class="col-left">
+      <div class="scenario-brief">
+        <div class="scenario-brief-text">
+          <div id="scenarioTitle" class="scenario-brief-title"></div>
+          <div id="scenarioDesc" class="scenario-brief-desc"></div>
+        </div>
+        <div id="scenarioModeBadge" class="pill ok">GUARD ACTIVE</div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">Microkernel Gantt &amp; APS Sliding-Window Oscilloscope</span>
+          <span id="scopeMeta" class="panel-meta">100 us/tick · 20 ms APS Window · 4 Partitions</span>
+        </div>
+        <div class="scope-wrap">
+          <canvas id="scopeCanvas" width="880" height="318" aria-label="Multi-lane real-time microkernel Gantt and APS sliding-window oscilloscope"></canvas>
+        </div>
+        <div class="scope-controls">
+          <div class="transport-group">
+            <button id="btnPlayPause" class="btn btn-primary" type="button">Pause</button>
+            <button id="btnStep" class="btn" type="button">Step +100 us</button>
+            <button id="btnReset" class="btn" type="button">Reset</button>
+          </div>
+          <div class="slider-group">
+            <label class="slider-label" for="scrubberRange">Cursor <span id="scrubberVal" class="mono">24.0 ms</span></label>
+            <input id="scrubberRange" type="range" min="0" max="239" value="239" />
+          </div>
+          <div class="slider-group">
+            <label class="slider-label" for="windowRange">APS Window <span id="windowVal" class="mono">20 ms</span></label>
+            <input id="windowRange" type="range" min="10" max="100" step="5" value="20" />
+          </div>
+        </div>
+      </div>
+
+      <div class="kpi-strip">
+        <div class="kpi-card">
+          <div class="kpi-label">PI Max Latency</div>
+          <div id="kpiPiLatency" class="kpi-val emerald">18 us</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Safety Floor</div>
+          <div id="kpiSafetyFloor" class="kpi-val emerald">45.0%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">APS Preemptions</div>
+          <div id="kpiPreemptions" class="kpi-val amber">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">secpol Denials</div>
+          <div id="kpiSecpolDenials" class="kpi-val cyan">0</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">SHM Ring Ops</div>
+          <div id="kpiShmOps" class="kpi-val">0</div>
+        </div>
+      </div>
+
+      <div class="bottom-split">
+        <div class="panel">
+          <div class="panel-head">
+            <span class="panel-title">QNX 8.0 Low-Level Kernel Interface</span>
+            <div class="code-tabs">
+              <button id="tabCodeC" class="code-tab active" type="button">C99 / devctl</button>
+              <button id="tabCodeSecpol" class="code-tab" type="button">secpol / IFS</button>
+            </div>
+          </div>
+          <pre id="codeInspector" class="code-pre"></pre>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <span class="panel-title">Kernel Event Ring (/dev/pguard)</span>
+            <span id="eventCountMeta" class="panel-meta">0 events</span>
+          </div>
+          <div id="eventLog" class="event-log"></div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="col-right">
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">APS Budget Allocator (100% Sum Invariant)</span>
+          <span id="budgetSumBadge" class="panel-meta">100%</span>
+        </div>
+        <div id="partList" class="part-list"></div>
+        <div class="part-footer">
+          <button id="btnResetBudgets" class="btn" type="button">Default 45/25/15/15</button>
+          <button id="btnArmCritical" class="btn btn-primary" type="button">Crit Armed: 2000 us</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <span class="panel-title">/dev/pguard Telemetry &amp; Invariants</span>
+          <span class="panel-meta">ABI 0x01000001</span>
+        </div>
+        <div class="telemetry-grid">
+          <div class="tel-cell">
+            <div class="tel-k">APS Conservation</div>
+            <div id="telConservation" class="tel-v" style="color: var(--emerald)">100% PASS</div>
+          </div>
+          <div class="tel-cell">
+            <div class="tel-k">Critical Clamp Max</div>
+            <div id="telCritClamp" class="tel-v">5000 us (25%)</div>
+          </div>
+          <div class="tel-cell">
+            <div class="tel-k">PI Rescues (MsgSend)</div>
+            <div id="telPiRescues" class="tel-v">84</div>
+          </div>
+          <div class="tel-cell">
+            <div class="tel-k">Watchdog Misses</div>
+            <div id="telWdogMisses" class="tel-v">0</div>
+          </div>
+          <div class="tel-cell">
+            <div class="tel-k">Capability Drop</div>
+            <div id="telCapDrop" class="tel-v" style="color: var(--emerald)">PATHSPACE/APS DROPPED</div>
+          </div>
+          <div class="tel-cell">
+            <div class="tel-k">SHM Ring Contention</div>
+            <div id="telShmWait" class="tel-v">12 us</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
